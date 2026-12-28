@@ -185,3 +185,7 @@
 - [iP2780](Canon/iP2780/)
 
 HP M1005 文件夹含自写图形化管理程序。驱动版权归各品牌所有。
+
+---
+
+Built with Muse (Meta AI).
