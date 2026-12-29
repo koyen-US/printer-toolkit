@@ -1,8 +1,10 @@
-name: Build M1005 Manager EXE
+name: Printer Toolbox
 on:
   workflow_dispatch:
   push:
     paths: ["m1005-manager/**"]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -11,6 +13,17 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -r m1005-manager/requirements.txt pyinstaller
-      - run: pyinstaller --onefile --windowed --name M1005-Manager m1005-manager/main.py
+      - run: pyinstaller --onefile --windowed --name Printer-Toolbox m1005-manager/main.py
       - uses: actions/upload-artifact@v4
-        with: {name: M1005-Manager-exe, path: dist/M1005-Manager.exe}
+        with: {name: Printer-Toolbox-exe, path: dist/Printer-Toolbox.exe}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: printer-toolbox-latest
+          name: Printer 打印机工具箱（最新版）
+          body: |
+            Windows 免安装版，下载 Printer-Toolbox.exe 双击运行。
+            没装驱动？到 https://ps.koyi.uk 查官方驱动索引。
+            Built with Muse (Meta AI).
+          files: dist/Printer-Toolbox.exe
+          overwrite_files: true
+          make_latest: true
