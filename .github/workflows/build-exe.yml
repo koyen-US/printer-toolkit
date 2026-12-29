@@ -1,0 +1,16 @@
+name: Build M1005 Manager EXE
+on:
+  workflow_dispatch:
+  push:
+    paths: ["m1005-manager/**"]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r m1005-manager/requirements.txt pyinstaller
+      - run: pyinstaller --onefile --windowed --name M1005-Manager m1005-manager/main.py
+      - uses: actions/upload-artifact@v4
+        with: {name: M1005-Manager-exe, path: dist/M1005-Manager.exe}
