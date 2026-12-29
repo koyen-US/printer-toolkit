@@ -1,0 +1,37 @@
+name: Printer Toolbox Legacy
+on:
+  workflow_dispatch:
+  push:
+    paths: ["m1005-manager-legacy/**", ".github/workflows/build-legacy.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get .NET Framework 4.0 reference assemblies
+        run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory packages
+      - name: Build legacy exe (XP/Vista/Win7/8/8.1/Server, x86)
+        shell: powershell
+        run: |
+          $ref = "packages\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build\.NETFramework\v4.0"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x86 /optimize+ /nostdlib /out:dist\Printer-Toolbox-Legacy.exe /reference:"$ref\mscorlib.dll" /reference:"$ref\System.dll" /reference:"$ref\System.Drawing.dll" /reference:"$ref\System.Windows.Forms.dll" m1005-manager-legacy\Program.cs m1005-manager-legacy\AssemblyInfo.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item dist\Printer-Toolbox-Legacy.exe | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with: {name: Printer-Toolbox-Legacy-exe, path: dist/Printer-Toolbox-Legacy.exe}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: printer-toolbox-latest
+          name: Printer 打印机工具箱（最新版）
+          body: |
+            Windows 免安装版，下载后双击运行（首次可能弹 SmartScreen，点「仍要运行」）。
+            - Printer-Toolbox.exe：Win10/11 现版
+            - Printer-Toolbox-Legacy.exe：旧系统版，XP SP3 / Vista / Win7 / 8 / 8.1 / Server / 10 / 11（XP/Vista/Win7 需 .NET Framework 4.0）
+            没装驱动？到 https://ps.koyi.uk 查官方驱动索引。
+            Built with Muse (Meta AI).
+          files: dist/Printer-Toolbox-Legacy.exe
+          overwrite_files: true
+          make_latest: true
