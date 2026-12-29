@@ -2,26 +2,60 @@
 枚举系统打印机下拉选择；状态/测试页/队列；WIA 真扫描保存图片。
 Built with Muse (Meta AI).
 """
-import sys, os, datetime
+import sys, os, datetime, subprocess, platform, shutil, tempfile
 try:
     from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
         QHBoxLayout, QLabel, QPushButton, QFrame, QGridLayout, QMessageBox, QComboBox)
     from PySide6.QtCore import Qt
 except ImportError:
-    print("请先安装: pip install PySide6 pywin32"); raise
+    print("请先安装: pip install PySide6"); raise
+
+def _run(cmd):
+    try:
+        r=subprocess.run(cmd,capture_output=True,text=True,timeout=15)
+        return r.stdout or ""
+    except Exception:
+        return ""
 
 def list_printers():
-    try:
-        import win32print
-        flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
-        return [p[2] for p in win32print.EnumPrinters(flags)]
-    except Exception:
-        return []
+    if platform.system()=="Windows":
+        try:
+            import win32print
+            flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+            return [p[2] for p in win32print.EnumPrinters(flags)]
+        except Exception:
+            return []
+    out=_run(["lpstat","-p"])
+    names=[]
+    for line in out.splitlines():
+        parts=line.split()
+        if len(parts)>=2 and parts[0]=="printer":
+            names.append(parts[1])
+    return names
+
+def default_printer():
+    if platform.system()=="Windows":
+        try:
+            import win32print; return win32print.GetDefaultPrinter()
+        except Exception: return ""
+    out=_run(["lpstat","-d"])
+    return out.rsplit(":",1)[-1].strip() if ":" in out else ""
 
 def printer_info(name):
     info = {"status": "未知", "jobs": "—", "ok": False}
     if not name:
         info["status"] = "未检测到打印机"; return info
+    if platform.system()!="Windows":
+        out=_run(["lpstat","-p",name])
+        jobs=_run(["lpq","-P",name])
+        info["jobs"]=str(max(0,len([l for l in jobs.splitlines() if l.strip()])-1)) if jobs else "0"
+        if "idle" in out or "空闲" in out:
+            info["status"]="就绪"; info["ok"]=True
+        elif out:
+            info["status"]=out.strip().splitlines()[0][:60]
+        else:
+            info["status"]="未检测到/驱动未就绪"
+        return info
     try:
         import win32print
         h = win32print.OpenPrinter(name)
@@ -38,7 +72,18 @@ def printer_info(name):
     return info
 
 def wia_scan(save_dir):
-    """WIA 真扫描：调用已装驱动，保存 JPG。返回文件路径。"""
+    """真扫描：Windows WIA / Linux SANE scanimage / macOS scanimage(Image Capture)。"""
+    if platform.system()!="Windows":
+        os.makedirs(save_dir, exist_ok=True)
+        ts=datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        path=os.path.join(save_dir,f"scan-{ts}.jpg")
+        if shutil.which("scanimage"):
+            r=subprocess.run(["scanimage","--format=jpeg","--resolution","300"],capture_output=True,timeout=180)
+            if r.returncode!=0 or not r.stdout:
+                raise RuntimeError("scanimage 失败：请确认扫描仪已连接、SANE/Image Capture 驱动已安装")
+            open(path,"wb").write(r.stdout); return path
+        raise RuntimeError("未找到 scanimage：Linux 请装 sane-utils；macOS 请用「图像捕捉」或 brew install sane-backends")
+
     import win32com.client
     os.makedirs(save_dir, exist_ok=True)
     dlg = win32com.client.Dispatch("WIA.CommonDialog")
@@ -107,7 +152,7 @@ class Win(QMainWindow):
         else:          # GitHub light
             bg, fg, card, muted, border, accent = "#ffffff", "#1f2328", "#f6f8fa", "#59636e", "#d1d9e0", "#0969da"
         self.setStyleSheet(f"""
-            QMainWindow,QWidget{{background:{bg};color:{fg};font-family:'Segoe UI','Microsoft YaHei'}}
+            QMainWindow,QWidget{{background:{bg};color:{fg};font-family:'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif}}
             #title{{font-size:28px;font-weight:700}} #muted{{color:{muted}}}
             #footer{{color:{muted};font-size:13px}} #footer a{{color:{accent};text-decoration:none}}
             #big{{font-size:26px;font-weight:700}}
@@ -123,10 +168,7 @@ class Win(QMainWindow):
         names = list_printers()
         cur = self.combo.currentText()
         self.combo.blockSignals(True); self.combo.clear(); self.combo.addItems(names)
-        try:
-            import win32print; default = win32print.GetDefaultPrinter()
-        except Exception:
-            default = ""
+        default = default_printer()
         pick = cur if cur in names else (default if default in names else (names[0] if names else ""))
         if pick: self.combo.setCurrentText(pick)
         self.combo.blockSignals(False); self.refresh()
@@ -140,6 +182,16 @@ class Win(QMainWindow):
         name = self.combo.currentText()
         if not name:
             QMessageBox.warning(self, "无打印机", "未检测到打印机。"); return
+        if platform.system()!="Windows":
+            try:
+                with tempfile.NamedTemporaryFile("w",delete=False,suffix=".txt") as f:
+                    f.write("Printer Toolbox test page\n"); tmp=f.name
+                r=subprocess.run(["lp","-d",name,tmp],capture_output=True,text=True,timeout=30)
+                if r.returncode!=0: raise RuntimeError(r.stderr or "lp 失败")
+                QMessageBox.information(self, "已发送", f"测试页已发送到 {name}。")
+            except Exception as e:
+                QMessageBox.warning(self, "失败", f"无法打印：{e}")
+            return
         try:
             import win32print
             h = win32print.OpenPrinter(name)
@@ -159,16 +211,22 @@ class Win(QMainWindow):
         try:
             path = wia_scan(desktop)
             QMessageBox.information(self, "扫描完成", f"已保存：\n{path}")
-            try: os.startfile(desktop)
+            try:
+                if platform.system()=="Windows": os.startfile(desktop)
+                elif platform.system()=="Darwin": subprocess.Popen(["open",desktop])
+                else: subprocess.Popen(["xdg-open",desktop])
             except Exception: pass
         except Exception as e:
             QMessageBox.warning(self, "扫描失败",
-                f"{e}\n\n请确认：驱动已安装、USB 已连接、Windows 设置里能看到扫描仪。")
+                f"{e}\n\n请确认：驱动已安装、USB 已连接、系统设置里能看到扫描仪。")
 
     def queue(self):
-        try: os.startfile("control", "printers")
+        try:
+            if platform.system()=="Windows": os.startfile("control", "printers")
+            elif platform.system()=="Darwin": subprocess.Popen(["open","/System/Library/PreferencePanes/PrintAndScan.prefPane"])
+            else: subprocess.Popen(["system-config-printer"])
         except Exception:
-            QMessageBox.information(self, "队列", "请在 Windows 设置 → 打印机和扫描仪中查看队列。")
+            QMessageBox.information(self, "队列", "请在系统设置 → 打印机中查看队列。")
 
 if __name__ == "__main__":
     app = QApplication(sys.argv); w = Win(); w.show(); sys.exit(app.exec())
