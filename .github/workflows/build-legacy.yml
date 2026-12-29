@@ -11,11 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Get .NET Framework 4.0 reference assemblies
-        run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory packages
+        shell: powershell
+        run: |
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net40/1.0.3/microsoft.netframework.referenceassemblies.net40.1.0.3.nupkg" -OutFile ref.nupkg
+          Expand-Archive -Path ref.nupkg -DestinationPath packages/ref -Force
+          Get-ChildItem packages/ref/build/.NETFramework/v4.0 | Select-Object Name
       - name: Build legacy exe (XP/Vista/Win7/8/8.1/Server, x86)
         shell: powershell
         run: |
-          $ref = "packages\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build\.NETFramework\v4.0"
+          $ref = "packages\ref\build\.NETFramework\v4.0"
           New-Item -ItemType Directory -Force dist | Out-Null
           & "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x86 /optimize+ /nostdlib /out:dist\Printer-Toolbox-Legacy.exe /reference:"$ref\mscorlib.dll" /reference:"$ref\System.dll" /reference:"$ref\System.Drawing.dll" /reference:"$ref\System.Windows.Forms.dll" m1005-manager-legacy\Program.cs m1005-manager-legacy\AssemblyInfo.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
