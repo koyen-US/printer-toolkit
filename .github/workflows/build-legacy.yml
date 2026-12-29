@@ -21,7 +21,7 @@ jobs:
         run: |
           $ref = "packages\ref\build\.NETFramework\v4.0"
           New-Item -ItemType Directory -Force dist | Out-Null
-          & "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x86 /optimize+ /nostdlib /out:dist\Printer-Toolbox-Legacy.exe /reference:"$ref\mscorlib.dll" /reference:"$ref\System.dll" /reference:"$ref\System.Drawing.dll" /reference:"$ref\System.Windows.Forms.dll" m1005-manager-legacy\Program.cs m1005-manager-legacy\AssemblyInfo.cs
+          & "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /noconfig /target:winexe /platform:x86 /optimize+ /nostdlib /out:dist\Printer-Toolbox-Legacy.exe /reference:"$ref\mscorlib.dll" /reference:"$ref\System.dll" /reference:"$ref\System.Drawing.dll" /reference:"$ref\System.Windows.Forms.dll" m1005-manager-legacy\Program.cs m1005-manager-legacy\AssemblyInfo.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item dist\Printer-Toolbox-Legacy.exe | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
