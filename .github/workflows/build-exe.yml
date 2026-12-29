@@ -36,7 +36,7 @@ jobs:
           ln -s /Applications dmgroot/Applications
           hdiutil create -volname "Printer Toolbox" -srcfolder dmgroot -ov -format UDZO "Printer-Toolbox-mac-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@v4
-        with: {name:"mac-${{ matrix.arch }"}, path: "Printer-Toolbox-mac-${{ matrix.arch }}.dmg"}
+        with: {name: "mac-${{ matrix.arch }}", path: "Printer-Toolbox-mac-${{ matrix.arch }}.dmg"}
   linux:
     runs-on: ubuntu-22.04
     steps:
@@ -44,28 +44,17 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: |
-          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1 libglib2.0-0 libfuse2 file desktop-file-utils
           pip install -r m1005-manager/requirements.txt pyinstaller
-      - run: pyinstaller --onefile --windowed --name Printer-Toolbox m1005-manager/main.py
+          pyinstaller --onefile --windowed --name Printer-Toolbox m1005-manager/main.py
       - name: Make AppImage
         run: |
           mkdir -p AppDir/usr/bin
           cp dist/Printer-Toolbox AppDir/usr/bin/
-          cat > AppDir/AppRun <<'EOF'
-          #!/bin/sh
-          HERE="$(dirname "$(readlink -f "$0")")"
-          exec "$HERE/usr/bin/Printer-Toolbox" "$@"
-          EOF
+          printf '#!/bin/sh\nexec "$(dirname "$0")/usr/bin/Printer-Toolbox" "$@"\n' > AppDir/AppRun
           chmod +x AppDir/AppRun
-          cat > AppDir/printer-toolbox.desktop <<'EOF'
-          [Desktop Entry]
-          Type=Application
-          Name=Printer Toolbox
-          Exec=Printer-Toolbox
-          Icon=printer-toolbox
-          Categories=Utility;
-          EOF
-          python3 -c "import struct,zlib;w=h=1;raw=b'\x00\x1f\x6f\xeb\xff';c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff);open('AppDir/printer-toolbox.png','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))"
+          printf '[Desktop Entry]\nType=Application\nName=Printer Toolbox\nExec=Printer-Toolbox\nIcon=printer-toolbox\nCategories=Utility;\n' > AppDir/printer-toolbox.desktop
+          python3 -c "import struct,zlib;w=h=256;raw=b''.join(b'\x00'+b'\x2b\x6c\xb0\xff'*w for _ in range(h));c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff);open('AppDir/printer-toolbox.png','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))"
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
           chmod +x appimagetool
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir Printer-Toolbox-linux-x86_64.AppImage
@@ -90,9 +79,8 @@ jobs:
           body: |
             Windows：Printer-Toolbox.exe（免安装）；旧系统用 Printer-Toolbox-Legacy.exe
             macOS：Intel 用 Printer-Toolbox-mac-x64.dmg，Apple 芯片用 Printer-Toolbox-mac-arm64.dmg（首次右键→打开）
-            Linux：Printer-Toolbox-linux-x86_64.AppImage（chmod +x 后运行）或 tar.gz
-            没装驱动？到 https://ps.koyi.uk 查官方驱动索引。
-            Built with Muse (Meta AI).
-          files: assets/*
+            Linux：Printer-Toolbox-linux-x86_64.AppImage（chmod +x 后运行）；或解压 tar.gz
+          files: |
+            assets/*
           overwrite_files: true
           make_latest: true
