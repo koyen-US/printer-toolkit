@@ -13,8 +13,8 @@ jobs:
       - name: Get .NET Framework 4.0 reference assemblies
         shell: powershell
         run: |
-          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net40/1.0.3/microsoft.netframework.referenceassemblies.net40.1.0.3.nupkg" -OutFile ref.nupkg
-          Expand-Archive -Path ref.nupkg -DestinationPath packages/ref -Force
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net40/1.0.3/microsoft.netframework.referenceassemblies.net40.1.0.3.nupkg" -OutFile ref.zip
+          Expand-Archive -Path ref.zip -DestinationPath packages/ref -Force
           Get-ChildItem packages/ref/build/.NETFramework/v4.0 | Select-Object Name
       - name: Build legacy exe (XP/Vista/Win7/8/8.1/Server, x86)
         shell: powershell
