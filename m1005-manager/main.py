@@ -1,63 +1,165 @@
-import sys, os, json, datetime
+"""Printer 打印机工具箱 — GitHub 风格，本地管理，不联网。
+枚举系统打印机下拉选择；状态/测试页/队列；WIA 真扫描保存图片。
+Built with Muse (Meta AI).
+"""
+import sys, os, datetime
 try:
-    from PySide6.QtWidgets import QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QFrame,QGridLayout,QMessageBox,QComboBox
+    from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
+        QHBoxLayout, QLabel, QPushButton, QFrame, QGridLayout, QMessageBox, QComboBox)
     from PySide6.QtCore import Qt
 except ImportError:
-    print("请先安装: pip install PySide6 pywin32 WMI"); raise
+    print("请先安装: pip install PySide6 pywin32"); raise
 
-def printer_info():
-    info={"name":"HP LaserJet M1005","status":"未知","jobs":"未知"}
+def list_printers():
     try:
         import win32print
-        name=win32print.GetDefaultPrinter()
-        h=win32print.OpenPrinter(name)
-        jobs=win32print.EnumJobs(h,0,99,1)
-        info.update(name=name,status="就绪",jobs=str(len(jobs)))
-        win32print.ClosePrinter(h)
-    except Exception as e:
-        info["status"]="未检测到/驱动未就绪"
+        flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+        return [p[2] for p in win32print.EnumPrinters(flags)]
+    except Exception:
+        return []
+
+def printer_info(name):
+    info = {"status": "未知", "jobs": "—", "ok": False}
+    if not name:
+        info["status"] = "未检测到打印机"; return info
+    try:
+        import win32print
+        h = win32print.OpenPrinter(name)
+        try:
+            jobs = win32print.EnumJobs(h, 0, 99, 1)
+            st = win32print.GetPrinter(h, 2).get("Status", 0)
+            info["jobs"] = str(len(jobs))
+            info["status"] = "就绪" if st == 0 else f"状态码 {st}"
+            info["ok"] = (st == 0)
+        finally:
+            win32print.ClosePrinter(h)
+    except Exception:
+        info["status"] = "未检测到/驱动未就绪"
     return info
 
+def wia_scan(save_dir):
+    """WIA 真扫描：调用已装驱动，保存 JPG。返回文件路径。"""
+    import win32com.client
+    os.makedirs(save_dir, exist_ok=True)
+    dlg = win32com.client.Dispatch("WIA.CommonDialog")
+    dev = dlg.ShowSelectDevice(1, True, False)  # 1=扫描仪
+    if dev is None:
+        raise RuntimeError("未选择扫描设备（请确认驱动已安装、设备已连接）")
+    item = dev.Items[1]
+    img = dlg.ShowTransfer(item, "{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}")  # JPEG
+    if img is None:
+        raise RuntimeError("扫描取消或无图像")
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(save_dir, f"scan-{ts}.jpg")
+    img.SaveFile(path)
+    return path
+
 class Card(QFrame):
-    def __init__(self,title,value):
+    def __init__(self, title, value):
         super().__init__(); self.setObjectName("card")
-        l=QVBoxLayout(self); a=QLabel(title); a.setObjectName("muted"); b=QLabel(value); b.setObjectName("big")
-        l.addWidget(a); l.addWidget(b); self.value=b
+        l = QVBoxLayout(self)
+        a = QLabel(title); a.setObjectName("muted")
+        b = QLabel(value); b.setObjectName("big")
+        l.addWidget(a); l.addWidget(b); self.value = b
 
 class Win(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("M1005 管理"); self.resize(900,620)
-        root=QWidget(); self.setCentralWidget(root); lay=QVBoxLayout(root); lay.setContentsMargins(28,24,28,24); lay.setSpacing(18)
-        top=QHBoxLayout(); title=QLabel("HP LaserJet M1005"); title.setObjectName("title")
-        self.theme=QPushButton("☀ / 🌙"); self.theme.clicked.connect(self.toggle)
+        super().__init__()
+        self.setWindowTitle("Printer 打印机工具箱"); self.resize(920, 640)
+        root = QWidget(); self.setCentralWidget(root)
+        lay = QVBoxLayout(root); lay.setContentsMargins(28, 24, 28, 24); lay.setSpacing(16)
+        top = QHBoxLayout()
+        title = QLabel("🖨 Printer 打印机工具箱"); title.setObjectName("title")
+        self.theme = QPushButton("☀ / 🌙"); self.theme.clicked.connect(self.toggle)
         top.addWidget(title); top.addStretch(); top.addWidget(self.theme); lay.addLayout(top)
-        sub=QLabel("传奇耐打王 · 本地管理 · 不联网"); sub.setObjectName("muted"); lay.addWidget(sub)
-        grid=QGridLayout(); grid.setSpacing(14)
-        self.c_status=Card("状态","—"); self.c_pages=Card("总打印页数","14,934*"); self.c_toner=Card("硒鼓余量","估算中"); self.c_jobs=Card("打印队列","—")
-        for i,c in enumerate([self.c_status,self.c_pages,self.c_toner,self.c_jobs]): grid.addWidget(c,i//2,i%2)
+        sub = QLabel("本地管理 · 不联网 · GitHub 风格"); sub.setObjectName("muted"); lay.addWidget(sub)
+        # 打印机选择
+        prow = QHBoxLayout()
+        plab = QLabel("打印机："); plab.setObjectName("muted")
+        self.combo = QComboBox(); self.combo.currentTextChanged.connect(lambda _: self.refresh())
+        prow.addWidget(plab); prow.addWidget(self.combo, 1); lay.addLayout(prow)
+        grid = QGridLayout(); grid.setSpacing(14)
+        self.c_status = Card("状态", "—"); self.c_jobs = Card("打印队列", "—")
+        self.c_pages = Card("总打印页数", "14,934*"); self.c_toner = Card("硒鼓余量", "估算中")
+        for i, c in enumerate([self.c_status, self.c_jobs, self.c_pages, self.c_toner]):
+            grid.addWidget(c, i // 2, i % 2)
         lay.addLayout(grid)
-        note=QLabel("* 页数为 2026-12-24 自检页读数；硒鼓余量为估算，驱动读不到时不编造。"); note.setObjectName("muted"); lay.addWidget(note)
-        row=QHBoxLayout()
-        for text,fn in [("刷新状态",self.refresh),("打印测试页",self.test),("扫描到文件夹",self.scan),("打开打印队列",self.queue)]:
-            b=QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
-        lay.addLayout(row); lay.addStretch(); self.dark=True; self.apply(); self.refresh()
-    def apply(self):
-        bg="#111" if self.dark else "#f5f5f7"; fg="#fff" if self.dark else "#111"; card="#1c1c1e" if self.dark else "#fff"; muted="#aaa" if self.dark else "#666"
-        self.setStyleSheet(f"QMainWindow,QWidget{{background:{bg};color:{fg};font-family:'Segoe UI','Microsoft YaHei'}} #title{{font-size:30px;font-weight:700}} #muted{{color:{muted}}} #big{{font-size:28px;font-weight:700}} #card{{background:{card};border-radius:18px;padding:10px}} QPushButton{{background:{card};color:{fg};border:1px solid {muted};border-radius:12px;padding:12px 16px}} QPushButton:hover{{opacity:.8}}")
-    def toggle(self): self.dark=not self.dark; self.apply()
-    def refresh(self):
-        i=printer_info(); self.c_status.value.setText(i["status"]); self.c_jobs.value.setText(i["jobs"])
-    def test(self):
-        try:
-            import win32print; name=win32print.GetDefaultPrinter(); h=win32print.OpenPrinter(name)
-            win32print.StartDocPrinter(h,1,("M1005 Test",None,"RAW")); win32print.StartPagePrinter(h)
-            win32print.WritePrinter(h,b"M1005 test page\r\n\f"); win32print.EndPagePrinter(h); win32print.EndDocPrinter(h); win32print.ClosePrinter(h)
-            QMessageBox.information(self,"已发送","测试页已发送到打印机。")
-        except Exception as e: QMessageBox.warning(self,"失败",f"无法打印：{e}")
-    def scan(self): QMessageBox.information(self,"扫描","请确认扫描仪已被 Windows 识别。\n完整扫描功能将在驱动确认后启用，文件默认保存到桌面「扫描」文件夹。")
-    def queue(self):
-        try: os.startfile("control","printers")
-        except Exception: QMessageBox.information(self,"队列","请在 Windows 设置 → 打印机和扫描仪中查看队列。")
+        note = QLabel("* 页数为自检页读数（M1005）；硒鼓余量驱动读不到时不编造。")
+        note.setObjectName("muted"); lay.addWidget(note)
+        row = QHBoxLayout()
+        for text, fn in [("刷新状态", self.reload), ("打印测试页", self.test),
+                         ("扫描到桌面", self.scan), ("打开打印队列", self.queue)]:
+            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        lay.addLayout(row); lay.addStretch()
+        self.dark = True; self.apply(); self.reload()
 
-if __name__=="__main__":
-    app=QApplication(sys.argv); w=Win(); w.show(); sys.exit(app.exec())
+    def apply(self):
+        if self.dark:  # GitHub dark
+            bg, fg, card, muted, border, accent = "#0d1117", "#e6edf3", "#151b23", "#9198a1", "#3d444d", "#1f6feb"
+        else:          # GitHub light
+            bg, fg, card, muted, border, accent = "#ffffff", "#1f2328", "#f6f8fa", "#59636e", "#d1d9e0", "#0969da"
+        self.setStyleSheet(f"""
+            QMainWindow,QWidget{{background:{bg};color:{fg};font-family:'Segoe UI','Microsoft YaHei'}}
+            #title{{font-size:28px;font-weight:700}} #muted{{color:{muted}}}
+            #big{{font-size:26px;font-weight:700}}
+            #card{{background:{card};border:1px solid {border};border-radius:12px;padding:10px}}
+            QPushButton{{background:{card};color:{fg};border:1px solid {border};border-radius:8px;padding:11px 16px}}
+            QPushButton:hover{{border-color:{accent}}}
+            QComboBox{{background:{card};color:{fg};border:1px solid {border};border-radius:8px;padding:10px}}
+        """)
+
+    def toggle(self): self.dark = not self.dark; self.apply()
+
+    def reload(self):
+        names = list_printers()
+        cur = self.combo.currentText()
+        self.combo.blockSignals(True); self.combo.clear(); self.combo.addItems(names)
+        try:
+            import win32print; default = win32print.GetDefaultPrinter()
+        except Exception:
+            default = ""
+        pick = cur if cur in names else (default if default in names else (names[0] if names else ""))
+        if pick: self.combo.setCurrentText(pick)
+        self.combo.blockSignals(False); self.refresh()
+
+    def refresh(self):
+        i = printer_info(self.combo.currentText())
+        self.c_status.value.setText(("✅ " if i["ok"] else "⚠️ ") + i["status"])
+        self.c_jobs.value.setText(i["jobs"])
+
+    def test(self):
+        name = self.combo.currentText()
+        if not name:
+            QMessageBox.warning(self, "无打印机", "未检测到打印机。"); return
+        try:
+            import win32print
+            h = win32print.OpenPrinter(name)
+            try:
+                win32print.StartDocPrinter(h, 1, ("Printer Toolbox Test", None, "RAW"))
+                win32print.StartPagePrinter(h)
+                win32print.WritePrinter(h, b"Printer Toolbox test page\r\n\f")
+                win32print.EndPagePrinter(h); win32print.EndDocPrinter(h)
+            finally:
+                win32print.ClosePrinter(h)
+            QMessageBox.information(self, "已发送", f"测试页已发送到 {name}。")
+        except Exception as e:
+            QMessageBox.warning(self, "失败", f"无法打印：{e}")
+
+    def scan(self):
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop", "扫描")
+        try:
+            path = wia_scan(desktop)
+            QMessageBox.information(self, "扫描完成", f"已保存：\n{path}")
+            try: os.startfile(desktop)
+            except Exception: pass
+        except Exception as e:
+            QMessageBox.warning(self, "扫描失败",
+                f"{e}\n\n请确认：驱动已安装、USB 已连接、Windows 设置里能看到扫描仪。")
+
+    def queue(self):
+        try: os.startfile("control", "printers")
+        except Exception:
+            QMessageBox.information(self, "队列", "请在 Windows 设置 → 打印机和扫描仪中查看队列。")
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv); w = Win(); w.show(); sys.exit(app.exec())

@@ -1,4 +1,5 @@
-# M1005 管理
+# Printer 打印机工具箱
+GitHub 风格配色（深色 #0d1117），枚举系统打印机下拉选择，状态 ✅/队列/测试页，WIA 真扫描保存到桌面「扫描」文件夹。
 运行：`pip install PySide6 pywin32` 后 `python main.py`
-打包 exe：`pip install pyinstaller` 后 `pyinstaller --onefile --windowed main.py`
-说明：本地运行，不联网。页数初始值来自 2026-12-24 自检页（14,934 页）；硒鼓余量为估算。扫描功能需先确认 Windows 已识别扫描仪。
+打包：GitHub Actions（Printer Toolbox workflow）自动出 exe。
+Built with Muse (Meta AI).
