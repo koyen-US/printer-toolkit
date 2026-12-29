@@ -36,7 +36,7 @@ jobs:
           ln -s /Applications dmgroot/Applications
           hdiutil create -volname "Printer Toolbox" -srcfolder dmgroot -ov -format UDZO "Printer-Toolbox-mac-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@v4
-        with: {name: mac-${{ matrix.arch }}, path: Printer-Toolbox-mac-${{ matrix.arch }}.dmg}
+        with: {name:"mac-${{ matrix.arch }"}, path: "Printer-Toolbox-mac-${{ matrix.arch }}.dmg"}
   linux:
     runs-on: ubuntu-22.04
     steps:
