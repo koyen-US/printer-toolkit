@@ -2,6 +2,13 @@
 
 2000-2020 热门打印机官方驱动整理：按品牌 / 型号分文件夹，每个型号 README 含类型、硒鼓/墨水、官方驱动直链或官方支持页、Win11 安装注意点。只收官方链接，不分发驱动文件。
 
+## 🖨️ Printer 打印机工具箱（Windows 免安装）
+
+**[⬇️ 直接下载 Printer-Toolbox.exe](https://github.com/koyen-US/printer-toolkit/releases/latest/download/Printer-Toolbox.exe)**（点开即下载，双击运行；首次可能弹 SmartScreen，点「仍要运行」）
+
+也可以到 [Releases 页面](https://github.com/koyen-US/printer-toolkit/releases) 看全部版本。工具箱可选择系统打印机、看状态/队列、打测试页、WIA 扫描。没装驱动先到 [ps.koyi.uk](https://ps.koyi.uk) 查官方驱动索引。
+
+
 ## HP（43 款）
 
 - [1010](HP/1010/)
