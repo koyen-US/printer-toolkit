@@ -1,4 +1,4 @@
-"""Printer 打印机工具箱 — GitHub 风格，本地管理，不联网。
+"""Printer 打印机工具箱 — GitHub 风格，本地管理，链接点击才打开浏览器。
 枚举系统打印机下拉选择；状态/测试页/队列；WIA 真扫描保存图片。
 Built with Muse (Meta AI).
 """
@@ -72,7 +72,7 @@ class Win(QMainWindow):
         title = QLabel("🖨 Printer 打印机工具箱"); title.setObjectName("title")
         self.theme = QPushButton("☀ / 🌙"); self.theme.clicked.connect(self.toggle)
         top.addWidget(title); top.addStretch(); top.addWidget(self.theme); lay.addLayout(top)
-        sub = QLabel("本地管理 · 不联网 · GitHub 风格"); sub.setObjectName("muted"); lay.addWidget(sub)
+        sub = QLabel("本地管理 · 链接点击才打开浏览器 · GitHub 风格"); sub.setObjectName("muted"); lay.addWidget(sub)
         # 打印机选择
         prow = QHBoxLayout()
         plab = QLabel("打印机："); plab.setObjectName("muted")
@@ -91,6 +91,14 @@ class Win(QMainWindow):
                          ("扫描到桌面", self.scan), ("打开打印队列", self.queue)]:
             b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
         lay.addLayout(row); lay.addStretch()
+        # 底部链接：没装驱动先去索引找官方链接
+        footer = QLabel(
+            '没装驱动？<a href="https://ps.koyi.uk">ps.koyi.uk 驱动索引</a>'
+            '　·　<a href="https://github.com/koyen-US/printer-toolkit">GitHub printer-toolkit</a>'
+            '　·　Built with Muse (Meta AI)')
+        footer.setObjectName("footer"); footer.setOpenExternalLinks(True)
+        footer.setAlignment(Qt.AlignCenter)
+        lay.addWidget(footer)
         self.dark = True; self.apply(); self.reload()
 
     def apply(self):
@@ -101,6 +109,7 @@ class Win(QMainWindow):
         self.setStyleSheet(f"""
             QMainWindow,QWidget{{background:{bg};color:{fg};font-family:'Segoe UI','Microsoft YaHei'}}
             #title{{font-size:28px;font-weight:700}} #muted{{color:{muted}}}
+            #footer{{color:{muted};font-size:13px}} #footer a{{color:{accent};text-decoration:none}}
             #big{{font-size:26px;font-weight:700}}
             #card{{background:{card};border:1px solid {border};border-radius:12px;padding:10px}}
             QPushButton{{background:{card};color:{fg};border:1px solid {border};border-radius:8px;padding:11px 16px}}
