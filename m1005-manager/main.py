@@ -367,7 +367,21 @@ def _wia_set(props, pid, value, warnings, label):
 
 
 def scan_windows(dpi, color, paper, orientation, custom_w, custom_h):
-    """返回 (QImage, actual_dpi, warnings)。WIA 属性按 ID 设置并读回。"""
+    """返回 (QImage, actual_dpi, warnings)。WIA 属性按 ID 设置并读回。
+
+    在 Worker 子线程里调用 COM，必须先 CoInitialize，否则 Dispatch 可能
+    直接报「尚未调用 CoInitialize」。
+    """
+    import pythoncom
+    import win32com.client
+    pythoncom.CoInitialize()
+    try:
+        return _scan_windows(dpi, color, paper, orientation, custom_w, custom_h)
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _scan_windows(dpi, color, paper, orientation, custom_w, custom_h):
     import win32com.client
     manager = win32com.client.Dispatch("WIA.DeviceManager")
     device = None
@@ -377,7 +391,7 @@ def scan_windows(dpi, color, paper, orientation, custom_w, custom_h):
             break
     if device is None:
         raise RuntimeError("未检测到 WIA 扫描仪：请确认驱动已安装、USB 已连接。")
-    item = device.Items[1]
+    item = device.Items.Item(1)  # WIA 集合是 1 起始，不能用 Python 下标
     props = item.Properties
     warnings = []
     intent = {"Color": 1, "Gray": 2, "Binary": 4}[color]  # 6146 Current Intent
@@ -522,6 +536,7 @@ class Win(QMainWindow):
         self.jobs = []
         self.workers = []
         self.pending_pages = []      # 多页 PDF 待合并的 QImage
+        self.pending_dpi = 300       # 多页合并用实际 DPI，不是请求值
         self.last_scan = None        # (path, fmt, quality, dpi)
         self.last_image = None
         self.diagnostics = []
@@ -984,6 +999,8 @@ class Win(QMainWindow):
             warn = ("；注意：" + "；".join(result["warnings"])) if result["warnings"] else ""
             if result["multipage"]:
                 self.pending_pages.append(img)
+                self.pending_dpi = result["dpi"]
+                self.rotate_btn.setEnabled(False)
                 self.finish_btn.setEnabled(True)
                 self.finish_btn.setText(f"完成合并 PDF（已扫 {len(self.pending_pages)} 页）")
                 self.scan_result.setText(
@@ -1006,7 +1023,7 @@ class Win(QMainWindow):
             return
         p = self.scan_params()
         path = unique_path(p["folder"], "PDF")
-        pages = list(self.pending_pages); dpi = p["dpi"]
+        pages = list(self.pending_pages); dpi = self.pending_dpi
         def work():
             save_pdf(pages, path, dpi)
             return path
@@ -1056,9 +1073,14 @@ class Win(QMainWindow):
                 checks.append(("驱动与端口", False, "未选中/未检测到打印机"))
             if IS_WIN:
                 try:
+                    import pythoncom
                     import win32com.client
-                    manager = win32com.client.Dispatch("WIA.DeviceManager")
-                    n = sum(1 for i in manager.DeviceInfos if int(i.Type) == 1)
+                    pythoncom.CoInitialize()
+                    try:
+                        manager = win32com.client.Dispatch("WIA.DeviceManager")
+                        n = sum(1 for i in manager.DeviceInfos if int(i.Type) == 1)
+                    finally:
+                        pythoncom.CoUninitialize()
                     checks.append(("WIA 扫描仪", n > 0, f"扫描仪数量：{n}"))
                 except Exception as e:
                     checks.append(("WIA 扫描仪", False, str(e)))

@@ -6,7 +6,7 @@ Windows 用 pywin32 + WIA 扫描；macOS/Linux 用 CUPS 打印 + SANE scanimage 
 运行：`pip install -r requirements.txt` 后 `python main.py`
 下载（[Releases](https://github.com/koyen-US/printer-toolkit/releases)）：
 - Windows：[Printer-Toolbox.exe](https://github.com/koyen-US/printer-toolkit/releases/latest/download/Printer-Toolbox.exe)（免安装；旧系统见 Legacy 版）
-- macOS Intel：[Printer-Toolbox-mac-x64.dmg](https://github.com/koyen-US/printer-toolkit/releases/latest/download/Printer-Toolbox-mac-x64.dmg)；Apple 芯片：[Printer-Toolbox-mac-arm64.dmg](https://github.com/koyen-US/printer-toolkit/releases/latest/download/Printer-Toolbox-mac-arm64.dmg)（首次右键→打开）
+- macOS Intel：[Printer-Toolbox-mac-x64.dmg](https://github.com/koyen-US/printer-toolkit/releases/latest/download/Printer-Toolbox-mac-x64.dmg)（首次右键→打开；Apple 芯片暂无 arm64 版，runner 不可用，x64 版可经 Rosetta 运行）
 - Linux：[Printer-Toolbox-linux-x86_64.AppImage](https://github.com/koyen-US/printer-toolkit/releases/latest/download/Printer-Toolbox-linux-x86_64.AppImage)（chmod +x 后运行）
 打包：GitHub Actions（Printer Toolbox workflow）三平台自动打包并发布到 Releases。
 Built with Muse (Meta AI)。细节面板参考豆包版并经审查修正（跨平台、WIA 参数读回、假数据删除）。
